@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Office Clicker: Interactive Edition</title>
+    <style>
+        /* 遊戲主容器 */
+        #game-container {
+            position: relative;
+            width: 800px;  /* 需配合圖片實際寬度調整 */
+            height: 1067px; /* 需配合圖片實際高度調整 */
+            margin: 0 auto;
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            font-family: 'Arial Black', 'Microsoft JhengHei', sans-serif;
+            user-select: none;
+            background-color: #333; /* 圖片載入前的背景色 */
+        }
+
+        /* 人物圖片層 (動態切換用) */
+        #character-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1; /* 在最底層 */
+            transition: filter 0.2s; /* 讓切換時有一點點視覺過渡效果 */
+        }
+
+        /* --- UI 文字樣式 --- */
+        .ui-text {
+            position: absolute;
+            color: white;
+            text-shadow: 2px 2px 4px #000, -2px -2px 4px #000, 2px -2px 4px #000, -2px 2px 4px #000;
+            font-weight: bold;
+            z-index: 30; /* UI 在最上層 */
+        }
+        #game-title {
+            top: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 32px;
+            line-height: 1.2;
+        }
+        #game-subtitle { font-size: 24px; color: #aeddff; }
+        #stats-container {
+            top: 130px; left: 20px;
+            font-size: 28px; text-align: left;
+        }
+
+        /* --- 互動感應區 (透明層) --- */
+        .interaction-zone {
+            position: absolute;
+            /* background-color: rgba(255, 0, 0, 0.3); /* 除錯用：取消註解可看到感應區位置 */
+            cursor: pointer;
+            z-index: 20; /* 在圖片之上，UI 之下 */
+        }
+
+        /* 根據圖片比例設定各部位感應區位置 */
+        #zone-head {
+            top: 5%;
+            left: 25%;
+            width: 50%;
+            height: 30%;
+            border-radius: 50% 50% 0 0;
+        }
+        #zone-body {
+            top: 35%;
+            left: 20%;
+            width: 60%;
+            height: 40%;
+        }
+        #zone-hands {
+            bottom: 0;
+            right: 0;
+            width: 60%;
+            height: 30%;
+        }
+
+        /* --- 動畫特效樣式 --- */
+        @keyframes floatUp {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-120px) scale(1.1); }
+        }
+        .pop-effect {
+            position: absolute;
+            font-weight: bold;
+            text-shadow: 1px 1px 0 #000, -1px -1px 0 #000;
+            pointer-events: none;
+            animation: floatUp 1s ease-out forwards;
+            z-index: 25;
+            white-space: nowrap; /* 防止文字換行 */
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <img id="character-image" src="char_base.png" alt="Character">
+
+        <div id="game-title" class="ui-text">
+            OFFICE CLICKER:<br>
+            <span id="game-subtitle">Interactive Edition</span>
+        </div>
+        <div id="stats-container" class="ui-text">
+            <div>SCORE: <span id="score-display">1250</span></div>
+        </div>
+
+        <div id="zone-head" class="interaction-zone"></div>
+        <div id="zone-body" class="interaction-zone"></div>
+        <div id="zone-hands" class="interaction-zone"></div>
+
+    </div>
+
+    <script>
+        // === 遊戲狀態設定 ===
+        let score = 1250;
+        const scoreDisplay = document.getElementById('score-display');
+        const charImage = document.getElementById('character-image');
+        const gameContainer = document.getElementById('game-container');
+
+        // 圖片來源設定 (請確保檔名正確)
+        const images = {
+            base: 'char_base.png',
+            happy: 'char_happy.png',
+            surprised: 'char_surprised.png'
+        };
+
+        // 用來儲存表情恢復的計時器，防止快速點擊時閃爍
+        let resetTimer = null;
+
+        // === 定義不同部位的互動反饋 ===
+        const Interactions = {
+            HEAD: {
+                scoreToAdd: 50,
+                popText: "摸頭! +50",
+                popColor: "#ff9eaa", // 粉紅色
+                reactionImage: images.happy,
+                particles: ['❤️', '💖', '✨']
+            },
+            BODY: {
+                scoreToAdd: 20,
+                popText: "戳戳! +20",
+                popColor: "#ffd700", // 金黃色
+                reactionImage: images.surprised,
+                particles: ['❔', '💦', '❕']
+            },
+            HANDS: {
+                scoreToAdd: 10,
+                popText: "工作! +10",
+                popColor: "#4ab3ff", // 藍色
+                reactionImage: images.base, // 手部點擊保持原樣，或你可以準備另一張更專注的圖
+                particles: ['⌨️', '🖱️', '📈']
+            }
+        };
+
+        // === 核心互動處理函數 ===
+        function handleInteraction(event, type) {
+            const data = Interactions[type];
+
+            // 1. 更新分數
+            score += data.scoreToAdd;
+            scoreDisplay.textContent = score;
+
+            // 2. 切換表情圖片 (如果需要改變)
+            if (data.reactionImage !== images.base) {
+                changeExpression(data.reactionImage);
+            }
+
+            // 3. 計算點擊位置並生成特效
+            const rect = gameContainer.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+
+            // 生成文字特效
+            spawnEffect(x, y, data.popText, data.popColor, 32);
+            // 生成粒子特效 (愛心、問號等)
+            spawnParticles(x, y, data.particles);
+        }
+
+        // === 表情切換邏輯 ===
+        function changeExpression(newImageSrc) {
+            // 清除之前的恢復計時器 (如果有的話)
+            if (resetTimer) clearTimeout(resetTimer);
+
+            // 設定新圖片
+            charImage.src = newImageSrc;
+
+            // 設定新的計時器，0.8秒後恢復原狀
+            resetTimer = setTimeout(() => {
+                charImage.src = images.base;
+                resetTimer = null;
+            }, 800); // 800毫秒後恢復
+        }
+
+
+        // === 特效生成函數 ===
+        function spawnEffect(x, y, text, color, fontSize) {
+            const el = document.createElement('div');
+            el.classList.add('pop-effect');
+            el.textContent = text;
+            el.style.color = color;
+            el.style.fontSize = fontSize + 'px';
+            // 位置稍微隨機偏移
+            el.style.left = (x - 40 + Math.random() * 80) + 'px';
+            el.style.top = (y - 20 + Math.random() * 40) + 'px';
+            gameContainer.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function spawnParticles(x, y, particleList) {
+            const count = Math.floor(Math.random() * 2) + 2; // 隨機 2-3 個粒子
+            for (let i = 0; i < count; i++) {
+                const particle = particleList[Math.floor(Math.random() * particleList.length)];
+                // 粒子位置散開一點
+                const offsetX = (Math.random() - 0.5) * 150;
+                const offsetY = (Math.random() - 0.5) * 100;
+                spawnEffect(x + offsetX, y + offsetY, particle, '#fff', 24 + Math.random() * 10);
+            }
+        }
+
+        // === 事件監聽綁定 ===
+        // 將不同區域綁定到對應的處理類型
+        document.getElementById('zone-head').addEventListener('click', (e) => handleInteraction(e, 'HEAD'));
+        document.getElementById('zone-body').addEventListener('click', (e) => handleInteraction(e, 'BODY'));
+        document.getElementById('zone-hands').addEventListener('click', (e) => handleInteraction(e, 'HANDS'));
+
+    </script>
+</body>
+</html>
